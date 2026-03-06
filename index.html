@@ -1,0 +1,646 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Vtuber与乐队 · 抽卡系统</title>
+  <style>
+    /* ===== 全局重置 ===== */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+      background: #0a0a1a;
+      color: #e0d8f0;
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    /* ===== 背景图片 ===== */
+    body {
+      background-image: url('https://pic2.zhimg.com/v2-8c490e6a5a28307492fcff9b2081a09b_1440w.jpg');
+      background-size: cover;
+      background-position: center;
+      background-attachment: fixed;
+    }
+    #starfield {
+      position: fixed; inset: 0; z-index: 0; pointer-events: none;
+      background: rgba(5, 3, 18, 0.55);
+    }
+    .star {
+      position: absolute; border-radius: 50%;
+      background: #fff; animation: twinkle var(--dur, 3s) infinite alternate;
+    }
+    @keyframes twinkle { from { opacity: 0.2; } to { opacity: 1; } }
+
+    /* ===== 布局 ===== */
+    .app { position: relative; z-index: 1; max-width: 1300px; margin: 0 auto; padding: 20px 24px 60px; }
+
+    /* ===== 标题区 ===== */
+    .hero { text-align: center; padding: 40px 0 32px; }
+    .hero-title {
+      font-size: 2.6rem; font-weight: 900; letter-spacing: 4px;
+      background: linear-gradient(135deg, #c084fc, #818cf8, #38bdf8, #f472b6);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+      background-clip: text;
+      filter: drop-shadow(0 0 24px rgba(192, 132, 252, 0.5));
+    }
+    .hero-sub { margin-top: 10px; color: #a78bfa; font-size: 0.95rem; letter-spacing: 2px; }
+
+    /* ===== 抽数/石头展示 ===== */
+    .status-bar {
+      display: flex; justify-content: center; gap: 24px; margin-bottom: 28px; flex-wrap: wrap;
+    }
+    .status-chip {
+      background: rgba(139, 92, 246, 0.15); border: 1px solid rgba(139, 92, 246, 0.4);
+      border-radius: 50px; padding: 8px 20px; font-size: 0.9rem; color: #c4b5fd;
+    }
+    .status-chip span { color: #f0abfc; font-weight: 700; font-size: 1.05rem; }
+
+    /* ===== 卡池展示区 ===== */
+    .pool-section { margin-bottom: 32px; }
+    .section-title {
+      text-align: center; font-size: 1rem; letter-spacing: 3px;
+      color: #a78bfa; margin-bottom: 16px;
+      display: flex; align-items: center; gap: 12px; justify-content: center;
+    }
+    .section-title::before, .section-title::after {
+      content: ''; flex: 1; max-width: 100px; height: 1px;
+      background: linear-gradient(90deg, transparent, #7c3aed);
+    }
+    .section-title::after { background: linear-gradient(90deg, #7c3aed, transparent); }
+
+    .pool-cards {
+      display: flex;
+      flex-wrap: nowrap;
+      justify-content: center;
+      gap: 50px;
+      overflow-x: visible;
+      padding-bottom: 12px;
+      width: 100%;
+    }
+    .pool-cards::-webkit-scrollbar { height: 4px; }
+    .pool-cards::-webkit-scrollbar-track { background: rgba(30,10,60,0.3); border-radius: 4px; }
+    .pool-cards::-webkit-scrollbar-thumb { background: #7c3aed; border-radius: 4px; }
+    .pool-card-mini {
+      flex-shrink: 0;
+      width: 200px; background: rgba(30, 20, 60, 0.8);
+      border-radius: 12px; overflow: hidden; cursor: default;
+      border: 1px solid rgba(139, 92, 246, 0.3);
+      transition: transform 0.3s, box-shadow 0.3s;
+      position: relative;
+    }
+    .pool-card-mini:hover { transform: translateY(-6px) scale(1.04); }
+    .pool-card-mini.rarity-UR { border-color: #f0abfc; box-shadow: 0 0 14px rgba(240, 171, 252, 0.4); }
+    .pool-card-mini.rarity-SSR { border-color: #fbbf24; box-shadow: 0 0 14px rgba(251, 191, 36, 0.4); }
+    .pool-card-mini.rarity-SR { border-color: #a78bfa; box-shadow: 0 0 10px rgba(167, 139, 250, 0.3); }
+
+    .pool-mini-img {
+      width: 100%; height: 288px; object-fit: cover;
+      background: rgba(20, 10, 40, 0.9);
+      display: flex; align-items: center; justify-content: center;
+      overflow: hidden; position: relative;
+    }
+    .pool-mini-img img { width: 100%; height: 100%; object-fit: contain; object-position: center; display: block; background: transparent; }
+    .pool-mini-img .no-img {
+      width: 100%; height: 100%; display: flex; align-items: center; justify-content: center;
+      font-size: 3.2rem; color: rgba(255,255,255,0.3);
+    }
+    .pool-mini-img .no-img.secret-q {
+      font-size: 5rem; font-weight: 900;
+      color: rgba(240,171,252,0.6);
+      text-shadow: 0 0 30px rgba(240,171,252,0.8);
+    }
+    .pool-mini-info { padding: 10px 10px 12px; text-align: center; }
+    .pool-mini-name { font-size: 0.95rem; font-weight: 700; color: #e0d8f0; line-height: 1.3; }
+    .pool-mini-rate { font-size: 0.78rem; color: #7c3aed; margin-top: 4px; }
+    .pool-mini-rarity {
+      position: absolute; top: 6px; left: 6px;
+      font-size: 0.7rem; font-weight: 700; padding: 3px 8px; border-radius: 5px;
+    }
+    .rarity-UR .pool-mini-rarity { background: #7c3aed; color: #fdf4ff; }
+    .rarity-SSR .pool-mini-rarity { background: #d97706; color: #fef3c7; }
+    .rarity-SR .pool-mini-rarity { background: #4c1d95; color: #ede9fe; }
+
+    /* ===== 抽卡按钮 ===== */
+    .draw-section { text-align: center; margin-bottom: 36px; }
+    .draw-buttons { display: flex; gap: 16px; justify-content: center; flex-wrap: wrap; }
+    .draw-btn {
+      position: relative; padding: 14px 36px; border: none; border-radius: 50px;
+      font-size: 1rem; font-weight: 700; cursor: pointer; letter-spacing: 2px;
+      transition: transform 0.2s, box-shadow 0.2s; overflow: hidden;
+    }
+    .draw-btn::before {
+      content: ''; position: absolute; inset: 0; opacity: 0;
+      background: linear-gradient(135deg, rgba(255,255,255,0.2), transparent);
+      transition: opacity 0.2s;
+    }
+    .draw-btn:hover::before { opacity: 1; }
+    .draw-btn:active { transform: scale(0.96); }
+    .draw-btn-single {
+      background: linear-gradient(135deg, #7c3aed, #4f46e5);
+      color: #fff; box-shadow: 0 4px 24px rgba(124, 58, 237, 0.5);
+    }
+    .draw-btn-single:hover { transform: translateY(-3px); box-shadow: 0 8px 32px rgba(124, 58, 237, 0.7); }
+    .draw-btn-ten {
+      background: linear-gradient(135deg, #db2777, #7c3aed);
+      color: #fff; box-shadow: 0 4px 24px rgba(219, 39, 119, 0.5);
+    }
+    .draw-btn-ten:hover { transform: translateY(-3px); box-shadow: 0 8px 32px rgba(219, 39, 119, 0.7); }
+    .draw-btn:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+
+    /* ===== 抽卡结果遮罩 ===== */
+    .result-overlay {
+      display: none; position: fixed; inset: 0; z-index: 100;
+      background: rgba(5, 3, 20, 0.92);
+      align-items: center; justify-content: center; flex-direction: column;
+      backdrop-filter: blur(6px);
+    }
+    .result-overlay.active { display: flex; }
+    .result-overlay .close-hint {
+      color: #7c3aed; font-size: 0.85rem; letter-spacing: 2px; margin-top: 24px;
+      cursor: pointer; animation: pulse 2s infinite;
+    }
+    @keyframes pulse { 0%,100%{ opacity:0.5; } 50%{ opacity:1; } }
+
+    /* ===== 结果卡片容器 ===== */
+    .result-cards {
+      display: flex; gap: 12px; flex-wrap: wrap;
+      justify-content: center; max-width: 860px; padding: 0 16px;
+    }
+
+    /* ===== 卡片样式 ===== */
+    .card-wrap {
+      width: 130px; perspective: 800px;
+    }
+    .card-wrap.single-card { width: 200px; }
+    .card-inner {
+      width: 100%; position: relative;
+      transform-style: preserve-3d;
+      transition: transform 0.7s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+    .card-wrap.single-card .card-inner { padding-top: calc(200px * 1.5); }
+    .card-wrap:not(.single-card) .card-inner { padding-top: calc(130px * 1.5); }
+    .card-inner.flipped { transform: rotateY(180deg); }
+
+    .card-front, .card-back {
+      position: absolute; inset: 0; backface-visibility: hidden;
+      border-radius: 14px; overflow: hidden;
+    }
+    .card-back {
+      background: linear-gradient(135deg, #1e0a4a, #0f0a2a);
+      border: 2px solid #7c3aed;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 2rem; color: rgba(124,58,237,0.6);
+      box-shadow: 0 0 20px rgba(124, 58, 237, 0.3);
+    }
+    .card-back::before {
+      content: '✦'; animation: spin 4s linear infinite; display: block;
+      font-size: 2.5rem; color: #7c3aed;
+    }
+    @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+
+    .card-front {
+      transform: rotateY(180deg);
+      display: flex; flex-direction: column; overflow: hidden;
+    }
+    /* 卡面稀有度样式 */
+    .card-front.rarity-UR {
+      border: 2px solid #f0abfc;
+      box-shadow: 0 0 30px rgba(240, 171, 252, 0.6), 0 0 60px rgba(240, 171, 252, 0.3);
+      background: linear-gradient(160deg, #3b0764, #1e0a4a, #4a044e);
+    }
+    .card-front.rarity-SSR {
+      border: 2px solid #fbbf24;
+      box-shadow: 0 0 30px rgba(251, 191, 36, 0.6), 0 0 60px rgba(251, 191, 36, 0.3);
+      background: linear-gradient(160deg, #3b2000, #1e0a00, #2d1a00);
+    }
+    .card-front.rarity-SR {
+      border: 2px solid #a78bfa;
+      box-shadow: 0 0 20px rgba(167, 139, 250, 0.5);
+      background: linear-gradient(160deg, #2e1065, #1e0a4a, #1e1b4b);
+    }
+
+    /* 闪光动效 */
+    .card-front.rarity-UR::after, .card-front.rarity-SSR::after {
+      content: ''; position: absolute; inset: 0; pointer-events: none;
+      background: linear-gradient(105deg, transparent 40%, rgba(255,255,255,0.15) 50%, transparent 60%);
+      animation: shimmer 2.5s infinite;
+    }
+    @keyframes shimmer {
+      0% { transform: translateX(-100%); }
+      100% { transform: translateX(100%); }
+    }
+
+    .card-img-area {
+      flex: 1; position: relative; overflow: hidden;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .card-img-area img {
+      width: 100%; height: 100%; object-fit: contain; object-position: center;
+      display: block; position: absolute; inset: 0;
+    }
+    .card-img-placeholder {
+      display: flex; flex-direction: column; align-items: center;
+      gap: 6px; color: rgba(255,255,255,0.2);
+      font-size: 0.6rem; letter-spacing: 1px;
+      position: absolute; inset: 0; justify-content: center;
+    }
+    .card-img-placeholder .icon { font-size: 2rem; }
+
+    .card-footer {
+      padding: 8px 10px; background: rgba(0,0,0,0.6);
+      backdrop-filter: blur(4px); flex-shrink: 0; position: relative;
+    }
+    .card-name {
+      font-size: 0.82rem; font-weight: 700; color: #f0e6ff;
+      text-align: center; line-height: 1.3;
+    }
+    .card-rarity-badge {
+      text-align: center; font-size: 0.6rem; font-weight: 700; margin-top: 3px;
+      letter-spacing: 2px;
+    }
+    .rarity-UR .card-rarity-badge { color: #f0abfc; }
+    .rarity-SSR .card-rarity-badge { color: #fbbf24; }
+    .rarity-SR .card-rarity-badge { color: #a78bfa; }
+
+    /* 入场动画 */
+    .card-wrap { animation: cardIn 0.5s both; }
+    @keyframes cardIn {
+      from { opacity: 0; transform: translateY(30px) scale(0.8); }
+      to   { opacity: 1; transform: translateY(0) scale(1); }
+    }
+
+    /* ===== 历史记录 ===== */
+    .history-section { margin-top: 8px; }
+    .history-list {
+      display: flex; gap: 8px; flex-wrap: wrap; justify-content: center;
+      max-height: 280px; overflow-y: auto;
+    }
+    .history-list::-webkit-scrollbar { width: 4px; }
+    .history-list::-webkit-scrollbar-track { background: rgba(30,10,60,0.3); border-radius: 4px; }
+    .history-list::-webkit-scrollbar-thumb { background: #7c3aed; border-radius: 4px; }
+
+    .history-item {
+      display: flex; align-items: center; gap: 6px;
+      background: rgba(30, 10, 60, 0.6); border: 1px solid rgba(124, 58, 237, 0.25);
+      border-radius: 8px; padding: 6px 10px; font-size: 0.75rem;
+    }
+    .history-item.rarity-UR { border-color: rgba(240,171,252,0.5); }
+    .history-item.rarity-SSR { border-color: rgba(251,191,36,0.5); }
+    .history-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+    .rarity-UR .history-dot { background: #f0abfc; box-shadow: 0 0 6px #f0abfc; }
+    .rarity-SSR .history-dot { background: #fbbf24; box-shadow: 0 0 6px #fbbf24; }
+    .rarity-SR .history-dot { background: #a78bfa; }
+    .history-name { color: #d4c8f0; }
+    .history-rarity { font-weight: 700; font-size: 0.65rem; }
+    .rarity-UR .history-rarity { color: #f0abfc; }
+    .rarity-SSR .history-rarity { color: #fbbf24; }
+    .rarity-SR .history-rarity { color: #a78bfa; }
+
+    /* 空历史提示 */
+    .history-empty {
+      text-align: center; color: rgba(167,139,250,0.3);
+      font-size: 0.85rem; padding: 20px 0; letter-spacing: 2px; width: 100%;
+    }
+
+    /* ===== 保底提示 ===== */
+    .pity-bar {
+      display: flex; align-items: center; gap: 10px;
+      background: rgba(30,10,60,0.5); border: 1px solid rgba(124,58,237,0.2);
+      border-radius: 10px; padding: 10px 16px; margin-bottom: 20px;
+    }
+    .pity-label { font-size: 0.8rem; color: #7c3aed; white-space: nowrap; }
+    .pity-progress { flex: 1; height: 6px; background: rgba(124,58,237,0.2); border-radius: 99px; overflow: hidden; }
+    .pity-fill { height: 100%; border-radius: 99px; background: linear-gradient(90deg, #7c3aed, #f0abfc); transition: width 0.4s; }
+    .pity-count { font-size: 0.8rem; color: #c4b5fd; white-space: nowrap; }
+
+    /* ===== 粒子特效 ===== */
+    .particle { position: fixed; pointer-events: none; z-index: 200; border-radius: 50%; }
+
+    /* ===== 响应式 ===== */
+    @media (max-width: 600px) {
+      .hero-title { font-size: 1.8rem; letter-spacing: 2px; }
+      .card-wrap { width: 100px; }
+      .card-wrap.single-card { width: 160px; }
+      .card-wrap:not(.single-card) .card-inner { padding-top: calc(100px * 1.5); }
+      .card-wrap.single-card .card-inner { padding-top: calc(160px * 1.5); }
+    }
+  </style>
+</head>
+<body>
+
+<canvas id="starfield"></canvas>
+<div class="app">
+
+  <!-- 标题 -->
+  <div class="hero">
+    <div class="hero-title">✦ Vtuber 与 乐 队 ✦</div>
+    <div class="hero-sub">在命运的牌局中，与她相遇</div>
+  </div>
+
+  <!-- 卡池展示 -->
+  <div class="pool-section">
+    <div class="section-title">卡池一览</div>
+    <div class="pool-cards" id="poolCards"></div>
+  </div>
+
+  <!-- 抽卡按钮 -->
+  <div class="draw-section">
+    <div class="draw-buttons">
+      <button class="draw-btn draw-btn-single" id="drawBtn" onclick="doDraw()">✦ 开 始 抽 卡 ✦</button>
+    </div>
+  </div>
+
+  <!-- 抽卡历史 -->
+  <div class="history-section">
+    <div class="section-title">抽卡记录</div>
+    <div class="history-list" id="historyList">
+      <div class="history-empty">尚未进行抽卡</div>
+    </div>
+  </div>
+</div>
+
+<!-- 抽卡结果弹窗 -->
+<div class="result-overlay" id="resultOverlay">
+  <div class="result-cards" id="resultCards"></div>
+  <button class="draw-btn draw-btn-ten" id="resetBtn" onclick="resetDraw()" style="margin-top:28px;display:none;">↺ 重 新 抽 取</button>
+</div>
+
+<script>
+/* =================================================================
+   ★ 卡池配置 ★
+   在此处配置每张卡的图片和信息
+   image 字段填入图片路径（相对路径）或完整 URL
+   例如: image: './images/taffy.png'
+         image: 'https://example.com/image.jpg'
+================================================================= */
+const CARD_CONFIG = [
+  {
+    id: 'taffy',
+    name: '永雏塔菲',
+    rarity: 'SR',
+    rate: 0.20,
+    image: './gacha_image/塔菲.png',
+    color: '#f472b6',
+    description: '神秘可爱的永雏塔菲',
+    emoji: '🐱',
+  },
+  {
+    id: 'kanon',
+    name: '千早爱音',
+    rarity: 'SR',
+    rate: 0.20,
+    image: './gacha_image/爱音.png',
+    color: '#818cf8',
+    description: '活力四射的千早爱音',
+    emoji: '🎸',
+  },
+  {
+    id: 'shoko',
+    name: '丰川祥子',
+    rarity: 'SSR',
+    rate: 0.20,
+    image: './gacha_image/祥子.png',
+    color: '#34d399',
+    description: '温柔优雅的丰川祥子',
+    emoji: '🎹',
+  },
+  {
+    id: 'mutsumi',
+    name: '若叶睦',
+    rarity: 'SSR',
+    rate: 0.20,
+    image: './gacha_image/睦.png',
+    color: '#a78bfa',
+    description: '神秘沉静的若叶睦',
+    emoji: '🌿',
+  },
+  {
+    id: 'secret',
+    name: '保密选择',
+    rarity: 'UR',
+    rate: 0.20,
+    image: './gacha_image/小黑.png',
+    color: '#f0abfc',
+    description: '命运的特别相遇……',
+    emoji: '?',
+    isSecret: true,         // 标记为保密卡（抽中前显示 ?，卡池预览也用 ?）
+  },
+];
+
+/* ================================================================= */
+/* 内部状态                                                             */
+let history = [];
+let isAnimating = false;
+let hasDrawn = false;   // 是否已抽过（单次限制）
+
+/* ================================================================= */
+/* 星空渲染                                                             */
+(function initStars() {
+  const canvas = document.getElementById('starfield');
+  const ctx = canvas.getContext('2d');
+  let stars = [];
+
+  function resize() {
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+  }
+  resize();
+  window.addEventListener('resize', () => { resize(); generateStars(); draw(); });
+
+  function generateStars() {
+    stars = [];
+    const n = Math.floor((canvas.width * canvas.height) / 4000);
+    for (let i = 0; i < n; i++) {
+      stars.push({
+        x: Math.random() * canvas.width,
+        y: Math.random() * canvas.height,
+        r: Math.random() * 1.5 + 0.3,
+        a: Math.random(),
+        da: (Math.random() * 0.005 + 0.002) * (Math.random() < 0.5 ? 1 : -1),
+      });
+    }
+  }
+
+  function draw() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = 'transparent';
+    stars.forEach(s => {
+      s.a += s.da;
+      if (s.a > 1 || s.a < 0.1) s.da *= -1;
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+      ctx.fillStyle = `rgba(255,255,255,${s.a})`;
+      ctx.fill();
+    });
+    requestAnimationFrame(draw);
+  }
+
+  generateStars();
+  draw();
+})();
+
+/* ================================================================= */
+/* 初始化卡池展示                                                       */
+function initPool() {
+  const container = document.getElementById('poolCards');
+  CARD_CONFIG.forEach(card => {
+    const el = document.createElement('div');
+    el.className = `pool-card-mini rarity-${card.rarity}`;
+    el.innerHTML = `
+      <div class="pool-mini-img">
+        <span class="pool-mini-rarity">${card.rarity}</span>
+        ${(!card.isSecret && card.image)
+          ? `<img src="${card.image}" alt="${card.name}" onerror="this.style.display='none';this.nextElementSibling.style.display='flex'">`
+          : ''
+        }
+        <div class="no-img${card.isSecret ? ' secret-q' : ''}" style="${(!card.isSecret && card.image) ? 'display:none' : ''}">${card.emoji}</div>
+      </div>
+      <div class="pool-mini-info">
+        <div class="pool-mini-name">${card.name}</div>
+        <div class="pool-mini-rate">${(card.rate * 100).toFixed(1)}%</div>
+      </div>
+    `;
+    container.appendChild(el);
+  });
+}
+
+/* ================================================================= */
+/* 抽卡逻辑                                                             */
+function drawOne() {
+  const rand = Math.random();
+  let cumulative = 0;
+  for (const card of CARD_CONFIG) {
+    cumulative += card.rate;
+    if (rand < cumulative) return card;
+  }
+  return CARD_CONFIG[CARD_CONFIG.length - 1];
+}
+
+function doDraw() {
+  if (isAnimating || hasDrawn) return;
+  isAnimating = true;
+  hasDrawn = true;
+
+  const card = drawOne();
+  history.unshift({ ...card, time: Date.now() });
+
+  document.getElementById('drawBtn').disabled = true;
+  updateHistory();
+  showResult([card], true);
+}
+
+function resetDraw() {
+  document.getElementById('resultOverlay').classList.remove('active');
+  document.getElementById('resetBtn').style.display = 'none';
+  document.getElementById('drawBtn').disabled = false;
+  hasDrawn = false;
+  isAnimating = false;
+}
+
+/* ================================================================= */
+/* 历史记录                                                             */
+function updateHistory() {
+  const list = document.getElementById('historyList');
+  if (history.length === 0) {
+    list.innerHTML = '<div class="history-empty">尚未进行抽卡</div>';
+    return;
+  }
+  list.innerHTML = history.slice(0, 60).map(card => `
+    <div class="history-item rarity-${card.rarity}">
+      <div class="history-dot"></div>
+      <span class="history-name">${card.name}</span>
+      <span class="history-rarity">${card.rarity}</span>
+    </div>
+  `).join('');
+}
+
+/* ================================================================= */
+/* 展示抽卡结果                                                         */
+function showResult(cards, isSingle) {
+  const overlay = document.getElementById('resultOverlay');
+  const container = document.getElementById('resultCards');
+  container.innerHTML = '';
+
+  const hasHigh = cards.some(c => c.rarity === 'UR' || c.rarity === 'SSR');
+
+  cards.forEach((card, idx) => {
+    const wrap = document.createElement('div');
+    wrap.className = `card-wrap${isSingle ? ' single-card' : ''}`;
+    wrap.style.animationDelay = `${idx * 0.06}s`;
+
+    wrap.innerHTML = `
+      <div class="card-inner" id="cardInner${idx}">
+        <div class="card-back"></div>
+        <div class="card-front rarity-${card.rarity}">
+          <div class="card-img-area">
+            ${(!card.isSecret && card.image)
+              ? `<img src="${card.image}" alt="${card.name}" onerror="this.style.display='none';this.nextElementSibling.style.display='flex'">`
+              : ''
+            }
+            <div class="card-img-placeholder" style="${(!card.isSecret && card.image) ? 'display:none' : ''}">
+              <div class="icon" style="${card.isSecret ? 'font-size:4rem;color:rgba(240,171,252,0.8);text-shadow:0 0 30px rgba(240,171,252,1);' : ''}">${card.emoji}</div>
+              ${!card.isSecret ? '<div>配置图片</div>' : ''}
+            </div>
+          </div>
+          <div class="card-footer">
+            <div class="card-name">${card.name}</div>
+            <div class="card-rarity-badge">${card.rarity}</div>
+          </div>
+        </div>
+      </div>
+    `;
+    container.appendChild(wrap);
+
+    // 依次翻牌
+    const delay = isSingle ? 300 : 200 + idx * 150;
+    setTimeout(() => {
+      document.getElementById(`cardInner${idx}`).classList.add('flipped');
+    }, delay);
+  });
+
+  overlay.classList.add('active');
+
+  // 高稀有粒子特效
+  if (hasHigh) {
+    setTimeout(() => spawnParticles(), isSingle ? 500 : 200 + cards.length * 150 + 200);
+  }
+
+  // 稍后显示重置按钮
+  const resetBtn = document.getElementById('resetBtn');
+  resetBtn.style.display = 'none';
+  setTimeout(() => { resetBtn.style.display = 'inline-block'; }, 900);
+}
+
+/* ================================================================= */
+/* 粒子特效                                                             */
+function spawnParticles() {
+  const colors = ['#f0abfc', '#fbbf24', '#818cf8', '#38bdf8', '#f472b6', '#a78bfa'];
+  for (let i = 0; i < 60; i++) {
+    const p = document.createElement('div');
+    p.className = 'particle';
+    const size = Math.random() * 8 + 4;
+    const x = Math.random() * window.innerWidth;
+    const y = Math.random() * window.innerHeight * 0.6 + window.innerHeight * 0.2;
+    p.style.cssText = `
+      width:${size}px; height:${size}px;
+      left:${x}px; top:${y}px;
+      background:${colors[Math.floor(Math.random() * colors.length)]};
+      opacity:1; transition: transform ${0.8 + Math.random() * 1}s ease-out, opacity ${0.8 + Math.random() * 0.5}s ease-out;
+    `;
+    document.body.appendChild(p);
+    requestAnimationFrame(() => {
+      p.style.transform = `translate(${(Math.random()-0.5)*200}px, ${-Math.random()*300-100}px) scale(${Math.random()*0.5+0.2})`;
+      p.style.opacity = '0';
+    });
+    setTimeout(() => p.remove(), 2000);
+  }
+}
+
+/* ================================================================= */
+/* 启动                                                                 */
+initPool();
+</script>
+</body>
+</html>
